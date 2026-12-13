@@ -1,0 +1,78 @@
+Il modo più pulito è un servizio systemd. Prima controlla il nome della tua interfaccia con `ip link` (es. `wlan0`, `wlp3s0`, `eth0`, `enp0s3`).
+
+## 1. Crea il servizio
+
+```bash
+sudo nano /etc/systemd/system/macchanger@.service
+```
+
+```ini
+[Unit]
+Description=Cambia MAC address di %i
+Wants=network-pre.target
+Before=network-pre.target
+BindsTo=sys-subsystem-net-devices-%i.device
+After=sys-subsystem-net-devices-%i.device
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ip link set dev %i down
+ExecStart=/usr/bin/macchanger -r %i
+ExecStart=/usr/bin/ip link set dev %i up
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+## 2. Abilitalo all'avvio
+
+Sostituisci `wlan0` con la tua interfaccia:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now macchanger@wlan0.service
+```
+
+Per più interfacce, abilita il servizio per ciascuna:
+
+```bash
+sudo systemctl enable macchanger@eth0.service
+```
+
+## 3. Verifica
+
+```bash
+systemctl status macchanger@wlan0.service
+macchanger -s wlan0
+```
+
+## Opzioni di macchanger
+
+- `-r`: MAC completamente casuale (quello usato sopra)
+- `-e`: cambia solo la parte finale, mantenendo il produttore originale
+- `-A`: MAC casuale con un produttore reale
+- `-p`: ripristina il MAC originale
+
+## Alternativa senza macchanger: NetworkManager
+
+Se usi NetworkManager, la randomizzazione è già integrata:
+
+```bash
+sudo nano /etc/NetworkManager/conf.d/00-macrandomize.conf
+```
+
+```ini
+[device-mac-randomization]
+wifi.scanning-mac-address-randomization=yes
+
+[connection-mac-randomization]
+ethernet.cloned-mac-address=random
+wifi.cloned-mac-address=random
+```
+
+```bash
+sudo systemctl restart NetworkManager
+```
+
+Se usi NetworkManager, è la scelta più affidabile: evita conflitti con macchanger, che a volte viene sovrascritto da NM al momento della connessione. Se invece usi il servizio systemd, assicurati che NM non imposti un MAC proprio sulla stessa interfaccia.
